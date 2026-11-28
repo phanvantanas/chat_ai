@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luyện dịch Việt - Anh</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#fff; --ink:#1f1f1f; --muted:#6b6b6b; --accent:#c4553a; --line:#e3e0d8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px; display:flex; flex-direction:column; height:100vh; }
+  h1 { font-size: 20px; margin: 4px 0 12px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  select, button, textarea { font: inherit; }
+  select { padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  button { padding:8px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:var(--card); color:var(--ink); border:1px solid var(--line); }
+  #chat { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:4px 2px; }
+  .msg { padding:12px 14px; border-radius:12px; border:1px solid var(--line); background:var(--card); white-space:pre-wrap; line-height:1.55; max-width:92%; }
+  .msg.user { align-self:flex-end; background:#fbeee9; }
+  .msg.bot.passage { border-left:4px solid var(--accent); }
+  .msg.err { color:#a11; }
+  .tag { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .composer { display:flex; gap:8px; margin-top:12px; }
+  textarea { flex:1; padding:10px; border:1px solid var(--line); border-radius:10px; resize:none; height:76px; background:var(--card); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Luyện dịch Việt → Anh</h1>
+  <div class="bar">
+    <select id="topic">
+      <option>Đời sống hằng ngày</option><option>Công việc</option><option>Du lịch</option>
+      <option>Công nghệ</option><option>Sức khỏe</option><option>Giáo dục</option><option>Ẩm thực</option>
+    </select>
+    <select id="level">
+      <option>Dễ (A2)</option><option selected>Trung bình (B1-B2)</option><option>Khó (C1)</option>
+    </select>
+    <button id="newBtn">Đoạn mới</button>
+    <button class="ghost" id="resetBtn">Xóa hội thoại</button>
+  </div>
+
+  <div id="chat"></div>
+
+  <div class="composer">
+    <textarea id="input" placeholder="Nhập bản dịch tiếng Anh của bạn (Ctrl+Enter để gửi)..."></textarea>
+    <button id="sendBtn">Gửi bài dịch</button>
+  </div>
+</div>
+
+<script>
+const chat = document.getElementById("chat");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("sendBtn");
+const newBtn = document.getElementById("newBtn");
+let messages = []; // lịch sử gửi lên API
+
+function add(text, cls, tag) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  if (tag) { const t = document.createElement("span"); t.className = "tag"; t.textContent = tag; d.appendChild(t); }
+  d.appendChild(document.createTextNode(text));
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+
+async function ask(userContent, display, displayCls, tag, botCls) {
+  messages.push({ role: "user", content: userContent });
+  if (display) add(display, displayCls || "user");
+  const loading = add("Đang xử lý...", "bot");
+  sendBtn.disabled = newBtn.disabled = true;
+  try {
+    const r = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages }),
+    });
+    const data = await r.json();
+    loading.remove();
+    if (!r.ok) throw new Error(data.error || "Lỗi không xác định");
+    messages.push({ role: "assistant", content: data.text });
+    add(data.text, "bot " + (botCls || ""), tag);
+  } catch (e) {
+    loading.remove();
+    messages.pop(); // bỏ tin nhắn lỗi khỏi lịch sử
+    add("Lỗi: " + e.message, "bot err");
+  } finally {
+    sendBtn.disabled = newBtn.disabled = false;
+  }
+}
+
+newBtn.onclick = () => {
+  const topic = document.getElementById("topic").value;
+  const level = document.getElementById("level").value;
+  ask(`[ĐOẠN MỚI] Chủ đề: ${topic}. Trình độ: ${level}.`, null, null, "Dịch đoạn này sang tiếng Anh:", "passage");
+};
+
+sendBtn.onclick = () => {
+  const text = input.value.trim();
+  if (!text) return;
+  if (!messages.length) { add("Bấm \"Đoạn mới\" để nhận đoạn văn trước nhé.", "bot"); return; }
+  input.value = "";
+  ask("[BÀI DỊCH] " + text, text, "user");
+};
+
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendBtn.click(); });
+document.getElementById("resetBtn").onclick = () => { messages = []; chat.innerHTML = ""; };
+
+add("Chọn chủ đề, trình độ rồi bấm \"Đoạn mới\". Bạn dịch sang tiếng Anh, AI sẽ sửa lỗi và giải thích.", "bot");
+</script>
+</body>
+</html>
